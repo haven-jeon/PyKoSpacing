@@ -179,7 +179,7 @@ Examples of `ignore` parameter
 
 PyKoSpacing supports two backends:
 - **KoSpacing v1** (`backend='v1'`, default): the original 2.4 MB TensorFlow CNN/BiGRU model, fast on CPU.
-- **KoSpacing v2** (`backend='v2'`): [gogamza/kotag-0.8b](https://huggingface.co/gogamza/kotag-0.8b) (`v1.6`, Qwen3.5-0.8B with a shared 255-option readout, PyTorch, no TensorFlow). Adds valid-space-preserving `fix()`, 3-stage Korean spelling correction (`spell()`, `v1.3+`), per-character `space_probs()`, and list batching.
+- **KoSpacing v2** (`backend='v2'`): [gogamza/kotag-0.8b](https://huggingface.co/gogamza/kotag-0.8b) (`v1.6.1`, vision-stripped `Qwen3.5-0.8B` text backbone with a shared 255-option readout, PyTorch, no TensorFlow). Adds valid-space-preserving `fix()`, 3-stage Korean spelling correction (`spell()`, `v1.3+`), per-character `space_probs()`, and list batching.
 
 ```bash
 pip install "pykospacing[v2] @ git+https://github.com/haven-jeon/PyKoSpacing.git"
@@ -187,7 +187,7 @@ pip install "pykospacing[v2] @ git+https://github.com/haven-jeon/PyKoSpacing.git
 
 ```python
 >>> from pykospacing import Spacing
->>> spacing = Spacing(backend='v2')        # downloads gogamza/kotag-0.8b (v1.6)
+>>> spacing = Spacing(backend='v2')        # downloads gogamza/kotag-0.8b (v1.6.1)
 >>> spacing('아버지가방에들어가신다')
 '아버지가 방에 들어가신다'
 >>> spacing.fix('오늘은날씨가 정말좋 네요. 산책 가실분?')       # keeps valid spaces
@@ -200,7 +200,7 @@ pip install "pykospacing[v2] @ git+https://github.com/haven-jeon/PyKoSpacing.git
 
 Setup, offline mode, spelling presets, and CPU/GPU notes: [docs/kospacing-v2.md](docs/kospacing-v2.md) · [한국어 모델 카드](https://huggingface.co/gogamza/kotag-0.8b/blob/main/README_ko.md).
 
-**Word spacing (Word F1, all test sentences; `v1.6`):**
+**Word spacing (Word F1, all test sentences; `v1.6.1`):**
 
 | Test set | KoSpacing v1 | KoSpacing v2 |
 |---|---|---|
@@ -212,7 +212,7 @@ Setup, offline mode, spelling presets, and CPU/GPU notes: [docs/kospacing-v2.md]
 
 *On noisy spacing, v1 is scored in its best mode (spaces removed then re-spaced; raw `as-is` gives `0.730 / 0.140`).*
 
-**Korean spelling correction (`spacing.spell()`, `gogamza/kotag-0.8b` v1.6):**
+**Korean spelling correction (`spacing.spell()`, `gogamza/kotag-0.8b` v1.6.1):**
 
 ![KoSpacing v2 spelling correction pipeline](https://raw.githubusercontent.com/haven-jeon/PyKoSpacing/master/kospacing_v2_spell.png)
 
@@ -225,9 +225,9 @@ Setup, offline mode, spelling presets, and CPU/GPU notes: [docs/kospacing-v2.md]
 | Curated confusables & typos (`45` sents; default `0.25 / 0.0`) | 0.941 | 0.970 | **0.955** | 0.956 | 91.7% |
 | Realistic multi-error & minimal pairs (`42` sents; default `0.25 / 0.0`) | 0.929 | 0.839 | **0.881** | 0.881 | 94.7% |
 
-*`v1.6` highlights (`r3t-spell-v8-s35` + `vocab_v7` + expanded directional/productive `spell_candidates.py`, zero heuristic guards): Wikipedia spacing **0.849**, test precision **0.843**, edit F1 **0.722** (clean **98.5%**, 4/260 FP; safe **99.2%**, 2/260 FP), curated **0.955**, leak-free external `vitruv_val_pure` (380 sents) F1 **0.756 → 0.907** (`42.9% → 69.5%` exact), and **-37.0%** fewer edits across 5 formal domains (`1.80 → 1.14/1k`; safe `0.73/1k`). See [docs/kospacing-v2.md](docs/kospacing-v2.md) for `spell()` presets, `return_edits=True`, offline use, and the web demos (`examples/demo_spell.py`, `examples/demo_writer.py`).*
+*`v1.6.1` packages the exact `v1.6` weights (`r3t-spell-v8-s35` + `vocab_v7` + expanded directional/productive `spell_candidates.py`, zero heuristic guards) without the unused vision encoder (`-201 MB`, `1.5 GB`) plus a multi-task LRU prefix cache: Wikipedia spacing **0.849**, test precision **0.843**, edit F1 **0.722** (clean **98.5%**, 4/260 FP; safe **99.2%**, 2/260 FP), curated **0.955**, leak-free external `vitruv_val_pure` (380 sents) F1 **0.756 → 0.907** (`42.9% → 69.5%` exact), and **-37.0%** fewer edits across 5 formal domains (`1.80 → 1.14/1k`; safe `0.73/1k`). See [docs/kospacing-v2.md](docs/kospacing-v2.md) for `spell()` presets, `return_edits=True`, offline use, and the web demos (`examples/demo_spell.py`, `examples/demo_writer.py`).*
 
-**Speed & vs generative decoding (NVIDIA GB10, 20-core Arm CPU / GPU, `1.7 GB` weights in PyTorch):**
+**Speed & vs generative decoding (NVIDIA GB10, 20-core Arm CPU / GPU, `1.5 GB` weights in PyTorch):**
 
 | Speed benchmark | v1 on CPU | v2 on CPU | v2 on CPU (`bf16`) | v2 on GPU |
 |---|---|---|---|---|

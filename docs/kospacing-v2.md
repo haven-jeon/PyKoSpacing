@@ -30,7 +30,7 @@ pip install "pykospacing[v2] @ git+https://github.com/haven-jeon/PyKoSpacing.git
 ```python
 from pykospacing import Spacing
 
-spacing = Spacing(backend='v2')                  # gogamza/kotag-0.8b (v1.6)
+spacing = Spacing(backend='v2')                  # gogamza/kotag-0.8b (v1.6.1)
 spacing('아버지가방에들어가신다')                    # '아버지가 방에 들어가신다'
 spacing.fix('오늘은날씨가 정말좋 네요.')             # '오늘은 날씨가 정말 좋네요.'
 spacing.spell('한국어 공부를 항랑 열심히 해야 되요.')   # '한국어 공부를 항상 열심히 해야 돼요.'
@@ -38,7 +38,7 @@ spacing(['밥먹었어', '오늘날씨가좋다'])               # a list is spa
 spacing.space_probs('아버지가방에')                 # [('아', 0.0), ..., ('가', 0.89), ...]
 ```
 
-The first call downloads `gogamza/kotag-0.8b` (about 1.7 GB, plus `spell_vocab.json.gz` 4.5 MB for spelling candidates)
+The first call downloads `gogamza/kotag-0.8b` (about 1.5 GB, plus `spell_vocab.json.gz` 4.6 MB for spelling candidates)
 to the Hugging Face cache; later calls load it from there.
 
 ## 3. Options
@@ -47,7 +47,7 @@ to the Hugging Face cache; later calls load it from there.
 |---|---|---|---|
 | `backend='v2'` | | `'v1'` | Selects KoSpacing v2 |
 | `checkpoint` | `PYKOSPACING_V2_CHECKPOINT` | `gogamza/kotag-0.8b` | Hugging Face repo id, or a local checkpoint directory |
-| `revision` | `PYKOSPACING_V2_REVISION` | `v1.6` for `gogamza/kotag-0.8b`, latest on `main` for other repos | Repo branch, tag or commit to use |
+| `revision` | `PYKOSPACING_V2_REVISION` | `v1.6.1` for `gogamza/kotag-0.8b`, latest on `main` for other repos | Repo branch, tag or commit to use |
 | `device` | `PYKOSPACING_V2_DEVICE` | `'cuda'` if available, else `'cpu'` | Where the model runs |
 | `threads` | | torch default | CPU threads (CPU only) |
 | `token_budget` | | 32768 | Padded tokens per forward pass; lower it if the GPU runs out of memory |
@@ -59,7 +59,7 @@ Arguments take precedence over environment variables. A value that starts with `
 path; a missing directory raises `FileNotFoundError` instead of trying the Hub.
 
 The default model is pinned: each PyKoSpacing version loads the kotag-0.8B release it was tested with
-(`DEFAULT_REVISION` in `pykospacing/v2.py`, now `v1.6`), so a new upload to the repo does not change your results.
+(`DEFAULT_REVISION` in `pykospacing/v2.py`, now `v1.6.1`), so a new upload to the repo does not change your results.
 Pass `revision='main'` to try the newest upload, or pin a revision yourself when you use another repo:
 
 ```python
@@ -126,10 +126,10 @@ When `return_edits=True`, each entry in `res.edits` is a `SpellEdit(word_index, 
 
 #### Interactive spell checker web demos
 
-`gogamza/kotag-0.8b` (`v1.6`) includes standalone web demos: `examples/demo_spell.py` (Stage 0~3 diagnostics, sliders, and candidate probability cards on `:7860`) and `examples/demo_writer.py` (word-processor style async spell & spacing UI on `:7870`):
+`gogamza/kotag-0.8b` (`v1.6.1`) includes standalone web demos: `examples/demo_spell.py` (Stage 0~3 diagnostics, sliders, and candidate probability cards on `:7860`) and `examples/demo_writer.py` (word-processor style async spell & spacing UI on `:7870`):
 
 ```bash
-hf download gogamza/kotag-0.8b --revision v1.6 --local-dir ./kotag-0.8b
+hf download gogamza/kotag-0.8b --revision v1.6.1 --local-dir ./kotag-0.8b
 python ./kotag-0.8b/examples/demo_spell.py            # open http://127.0.0.1:7860 (add --device cpu without GPU)
 python ./kotag-0.8b/examples/demo_writer.py           # open http://127.0.0.1:7870
 ```
@@ -141,7 +141,7 @@ Pass `vocab_path=...` if using an earlier checkpoint or a custom vocabulary arch
 Download once, then load from the directory:
 
 ```bash
-hf download gogamza/kotag-0.8b --revision v1.6 --local-dir ./kotag-0.8b
+hf download gogamza/kotag-0.8b --revision v1.6.1 --local-dir ./kotag-0.8b
 ```
 
 ```python
@@ -156,7 +156,7 @@ loading fails with `LocalEntryNotFoundError`. `HF_HOME` moves the cache.
 | | GPU | CPU |
 |---|---|---|
 | Precision | bfloat16 | float32 (default) / bfloat16 (`dtype='bfloat16'`) |
-| Weights in memory | about 1.7 GB | about 3.4 GB / 1.7 GB |
+| Weights in memory | about 1.5 GB | about 3.0 GB / 1.5 GB |
 | One sentence of about 45 characters | about 18 ms | about 475 ms / 370 ms |
 | A list in one call | about 100 sentences/s | about 2.6 / 4.6 sentences/s |
 

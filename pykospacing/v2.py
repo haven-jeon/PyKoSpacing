@@ -6,7 +6,7 @@ a whole text (`choose`). The spacing, spacing-correction, and spell-correction p
 model was trained on, so results match the "seen" columns of the kospacing evaluation.
 
 Needs torch, transformers, safetensors and huggingface_hub (the [v2] extras of pykospacing, installed from GitHub); TensorFlow is not used.
-A checkpoint is a local directory or a Hugging Face model repo id, by default gogamza/kotag-0.8b at tag v1.6;
+A checkpoint is a local directory or a Hugging Face model repo id, by default gogamza/kotag-0.8b at tag v1.6.1;
 see docs/kospacing-v2.md.
 """
 
@@ -16,6 +16,7 @@ import math
 import os
 import re
 import sys
+from collections import OrderedDict
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -35,7 +36,7 @@ DETECT_QUESTION = {"type": "tag", "unit": "word", "instructions": "맞춤법이�
 MAX_CHARS = 400          # characters per model input; longer lines are split at sentence ends, then spaces
 SENTENCE_END = re.compile(r'[.!?…。]+["\'”’)\]]*')
 DEFAULT_REPO = 'gogamza/kotag-0.8b'
-DEFAULT_REVISION = 'v1.6'  # the release of DEFAULT_REPO this PyKoSpacing version is tested with
+DEFAULT_REVISION = 'v1.6.1'  # the release of DEFAULT_REPO this PyKoSpacing version is tested with
 MAX_OPTIONS = 255
 FORMAT_VERSION = 1
 SYSTEM = ("Label each unit of the input using the question and option descriptions. "
@@ -108,16 +109,17 @@ class TagReadout:
     unit by unit; the readout at each unit's last token scores the options. Whole-text `choice` questions use the
     classifier prompt (`encode_choice`) and read the last token before generation."""
 
-    def __init__(self, path, device='cuda', threads=None, dtype=None):
+    def __init__(self, path, device='cuda', threads=None, dtype=None, prefix_cache_size=8):
         import torch
         from safetensors.torch import load_file
         from transformers import AutoTokenizer
-        from transformers.models.qwen3_5.modeling_qwen3_5 import Qwen3_5Model
+        from transformers.models.qwen3_5.modeling_qwen3_5 import Qwen3_5Model, Qwen3_5TextModel
         self.torch = torch
         path = Path(path)
         config = json.loads((path / 'decision_config.json').read_text())
         if config.get('format_version') != FORMAT_VERSION:
             raise ValueError(f"KoSpacing v2: unsupported checkpoint format {config.get('format_version')}")
+        model_cfg = json.loads((path / 'config.json').read_text())
         self.codes = config['codes']
         self.temperature = float(config.get('temperature', 1.0))  # calibrates the probabilities; labels do not change
         if threads:
@@ -128,14 +130,23 @@ class TagReadout:
             dtype = {'bfloat16': torch.bfloat16, 'bf16': torch.bfloat16, 'float32': torch.float32, 'fp32': torch.float32}[dtype]
         dtype = dtype or (torch.bfloat16 if device.startswith(('cuda', 'mps')) else torch.float32)
         self.tokenizer = AutoTokenizer.from_pretrained(str(path))
-        self.backbone = Qwen3_5Model.from_pretrained(str(path), dtype=dtype, attn_implementation='sdpa')
-        hidden = self.backbone.config.text_config.hidden_size
+        backbone_cls = Qwen3_5TextModel if model_cfg.get('model_type') == 'qwen3_5_text' else Qwen3_5Model
+        self.backbone = backbone_cls.from_pretrained(str(path), dtype=dtype, attn_implementation='sdpa')
+        hidden = getattr(self.backbone.config, 'text_config', self.backbone.config).hidden_size
         self.readout = torch.nn.Linear(hidden, MAX_OPTIONS, bias=False, dtype=dtype)
         self.readout.load_state_dict(load_file(str(path / 'readout.safetensors')))
         self.backbone.to(device).eval()
         self.readout.to(device).eval()
         self._pieces = {}
-        self._prefix = None  # (token ids, model cache) of the prompt part before the input
+        self._prefix_cache_size = max(1, int(prefix_cache_size))
+        self._prefix_lru = OrderedDict()
+
+    @property
+    def _prefix(self):
+        if not self._prefix_lru:
+            return None
+        ids, kv = next(reversed(self._prefix_lru.items()))
+        return (list(ids), kv)
 
     def _piece(self, text):
         if text not in self._pieces:
@@ -191,11 +202,17 @@ class TagReadout:
         return shared if shared >= 16 else 0
 
     def _prefix_cache(self, ids):
-        if self._prefix is None or self._prefix[0] != ids:
-            with self.torch.inference_mode():
-                out = self.backbone(input_ids=self.torch.tensor([ids], device=self.device), use_cache=True)
-            self._prefix = (ids, out.past_key_values)
-        return self._prefix[1]
+        key = tuple(ids)
+        cached = self._prefix_lru.get(key)
+        if cached is not None:
+            self._prefix_lru.move_to_end(key)
+            return cached
+        with self.torch.inference_mode():
+            out = self.backbone(input_ids=self.torch.tensor([ids], device=self.device), use_cache=True)
+        self._prefix_lru[key] = out.past_key_values
+        while len(self._prefix_lru) > self._prefix_cache_size:
+            self._prefix_lru.popitem(last=False)
+        return out.past_key_values
 
     def _predict_encoded(self, encoded, counts, token_budget=32768, shared=0):
         if not encoded:
